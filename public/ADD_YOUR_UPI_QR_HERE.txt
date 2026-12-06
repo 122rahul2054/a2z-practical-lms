@@ -1,0 +1,1 @@
+Place your real UPI QR image in this folder and name it payment-qr.png. The frontend expects /payment-qr.png.

@@ -1,0 +1,10 @@
+node_modules/
+backend/target/
+dist/
+.env
+.env.*
+!.env.example
+.git/
+.idea/
+.vscode/
+*.log
