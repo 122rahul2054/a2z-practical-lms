@@ -1,3 +1,4 @@
+
 package com.chemistryacademy.lms.service;
 
 import com.chemistryacademy.lms.dto.AuthDtos.*;
@@ -6,6 +7,9 @@ import com.chemistryacademy.lms.repo.UserRepository;
 import com.chemistryacademy.lms.security.JwtService;
 
 import jakarta.transaction.Transactional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -22,6 +26,9 @@ import java.util.Locale;
 
 @Service
 public class AuthService {
+
+ private static final Logger logger =
+         LoggerFactory.getLogger(AuthService.class);
 
  private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -55,7 +62,7 @@ public class AuthService {
 
   AppUser user = users.findByEmail(email).orElse(null);
 
-  // Check whether email is already registered
+  // Check existing verified account
   if (user != null && user.isEmailVerified()) {
    throw new ResponseStatusException(
            HttpStatus.CONFLICT,
@@ -82,13 +89,15 @@ public class AuthService {
    user.setPassword(encoder.encode(req.password()));
   }
 
-  // Generate and store OTP hash
+  // Generate OTP
   String otp = createOtp(user);
 
   // Save user before sending email
   users.save(user);
 
-  // Send OTP email
+  logger.info("Student registration saved. Sending OTP email.");
+
+  // Send OTP
   sendOtpEmail(user, otp);
 
   return new MessageResponse(
@@ -109,7 +118,6 @@ public class AuthService {
                   "No pending registration found for this email."
           ));
 
-  // Already verified?
   if (user.isEmailVerified()) {
    throw new ResponseStatusException(
            HttpStatus.BAD_REQUEST,
@@ -127,7 +135,7 @@ public class AuthService {
    );
   }
 
-  // Maximum incorrect attempts
+  // Maximum attempts
   if (user.getEmailOtpAttempts() >= 5) {
    throw new ResponseStatusException(
            HttpStatus.TOO_MANY_REQUESTS,
@@ -139,6 +147,8 @@ public class AuthService {
   if (user.getEmailOtpHash() == null ||
           !encoder.matches(req.otp(), user.getEmailOtpHash())) {
 
+   // Note: This method uses a transaction.
+   // Return after saving so the attempt count is committed.
    user.setEmailOtpAttempts(
            user.getEmailOtpAttempts() + 1
    );
@@ -151,7 +161,7 @@ public class AuthService {
    );
   }
 
-  // OTP correct - verify email
+  // Verify email
   user.setEmailVerified(true);
 
   // Clear OTP information
@@ -162,7 +172,6 @@ public class AuthService {
 
   users.save(user);
 
-  // Generate JWT and return response
   return response(user);
  }
 
@@ -178,7 +187,6 @@ public class AuthService {
                   "No pending registration found for this email."
           ));
 
-  // Check verification status
   if (user.isEmailVerified()) {
    throw new ResponseStatusException(
            HttpStatus.BAD_REQUEST,
@@ -186,7 +194,7 @@ public class AuthService {
    );
   }
 
-  // 60-second resend cooldown
+  // 60-second cooldown
   if (user.getEmailOtpLastSentAt() != null &&
           user.getEmailOtpLastSentAt()
                   .plusSeconds(60)
@@ -198,13 +206,13 @@ public class AuthService {
    );
   }
 
-  // Generate new OTP
   String otp = createOtp(user);
 
-  // Save updated OTP hash
+  // Save new OTP hash before sending
   users.save(user);
 
-  // Send new OTP
+  logger.info("Resending OTP email to pending student.");
+
   sendOtpEmail(user, otp);
 
   return new MessageResponse(
@@ -232,8 +240,8 @@ public class AuthService {
    );
   }
 
-  // Verify email before login
-  if (!user.isEmailVerified()) {
+  // Verify email for students
+  if (user.getRole() == Role.STUDENT && !user.isEmailVerified()) {
    throw new ResponseStatusException(
            HttpStatus.FORBIDDEN,
            "Please verify your email before logging in."
@@ -249,27 +257,26 @@ public class AuthService {
 
  private String createOtp(AppUser user) {
 
-  // Generate six-digit OTP
   String otp = String.format(
           Locale.ROOT,
           "%06d",
           RANDOM.nextInt(1_000_000)
   );
 
-  // Store encrypted OTP
+  // Store hashed OTP
   user.setEmailOtpHash(encoder.encode(otp));
 
-  // OTP expires after 5 minutes
+  // Expiry after 5 minutes
   user.setEmailOtpExpiresAt(
           LocalDateTime.now().plusMinutes(5)
   );
 
-  // Store last sent time
+  // Last sent time
   user.setEmailOtpLastSentAt(
           LocalDateTime.now()
   );
 
-  // Reset incorrect attempts
+  // Reset attempts
   user.setEmailOtpAttempts(0);
 
   return otp;
@@ -283,13 +290,17 @@ public class AuthService {
 
   try {
 
-   SimpleMailMessage message = new SimpleMailMessage();
-
-   // Set sender email if configured
-   if (fromEmail != null && !fromEmail.isBlank()) {
-    message.setFrom(fromEmail);
+   if (fromEmail == null || fromEmail.isBlank()) {
+    throw new IllegalStateException(
+            "MAIL_USERNAME is missing in environment variables."
+    );
    }
 
+   SimpleMailMessage message = new SimpleMailMessage();
+
+   message.setFrom(fromEmail);
+
+   // Send to student's registered email
    message.setTo(user.getEmail());
 
    message.setSubject(
@@ -307,11 +318,28 @@ public class AuthService {
 
    mailSender.send(message);
 
+   logger.info("OTP email accepted by SMTP server.");
+
   } catch (MailException ex) {
+
+   logger.error(
+           "SMTP ERROR: OTP email could not be sent.",
+           ex
+   );
 
    throw new ResponseStatusException(
            HttpStatus.SERVICE_UNAVAILABLE,
            "Registration saved, but OTP email could not be sent. Please try again later.",
+           ex
+   );
+
+  } catch (IllegalStateException ex) {
+
+   logger.error("EMAIL CONFIGURATION ERROR: {}", ex.getMessage());
+
+   throw new ResponseStatusException(
+           HttpStatus.SERVICE_UNAVAILABLE,
+           "Email service is not configured correctly.",
            ex
    );
   }
@@ -322,6 +350,14 @@ public class AuthService {
  // ==========================================
 
  private String normalise(String email) {
+
+  if (email == null || email.isBlank()) {
+   throw new ResponseStatusException(
+           HttpStatus.BAD_REQUEST,
+           "Email address is required."
+   );
+  }
+
   return email.trim().toLowerCase(Locale.ROOT);
  }
 
