@@ -6,23 +6,23 @@ import com.chemistryacademy.lms.model.*;
 import com.chemistryacademy.lms.repo.UserRepository;
 import com.chemistryacademy.lms.security.JwtService;
 
-import jakarta.transaction.Transactional;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class AuthService {
@@ -32,24 +32,30 @@ public class AuthService {
 
  private static final SecureRandom RANDOM = new SecureRandom();
 
+ private static final String RESEND_API_URL =
+         "https://api.resend.com/emails";
+
  private final UserRepository users;
  private final PasswordEncoder encoder;
  private final JwtService jwt;
- private final JavaMailSender mailSender;
+ private final RestClient restClient;
 
- @Value("${spring.mail.username:}")
+ @Value("${resend.api.key:}")
+ private String resendApiKey;
+
+ @Value("${resend.from:onboarding@resend.dev}")
  private String fromEmail;
 
  public AuthService(
          UserRepository users,
          PasswordEncoder encoder,
          JwtService jwt,
-         JavaMailSender mailSender) {
+         RestClient.Builder restClientBuilder) {
 
   this.users = users;
   this.encoder = encoder;
   this.jwt = jwt;
-  this.mailSender = mailSender;
+  this.restClient = restClientBuilder.build();
  }
 
  // ==========================================
@@ -97,7 +103,7 @@ public class AuthService {
 
   logger.info("Student registration saved. Sending OTP email.");
 
-  // Send OTP
+  // Send OTP through Resend API
   sendOtpEmail(user, otp);
 
   return new MessageResponse(
@@ -109,7 +115,6 @@ public class AuthService {
  // 2. VERIFY EMAIL OTP
  // ==========================================
 
- @Transactional
  public AuthResponse verifyEmail(VerifyEmailRequest req) {
 
   AppUser user = users.findByEmail(normalise(req.email()))
@@ -147,8 +152,6 @@ public class AuthService {
   if (user.getEmailOtpHash() == null ||
           !encoder.matches(req.otp(), user.getEmailOtpHash())) {
 
-   // Note: This method uses a transaction.
-   // Return after saving so the attempt count is committed.
    user.setEmailOtpAttempts(
            user.getEmailOtpAttempts() + 1
    );
@@ -240,8 +243,10 @@ public class AuthService {
    );
   }
 
-  // Verify email for students
-  if (user.getRole() == Role.STUDENT && !user.isEmailVerified()) {
+  // Verify email for students only
+  if (user.getRole() == Role.STUDENT &&
+          !user.isEmailVerified()) {
+
    throw new ResponseStatusException(
            HttpStatus.FORBIDDEN,
            "Please verify your email before logging in."
@@ -283,64 +288,88 @@ public class AuthService {
  }
 
  // ==========================================
- // 6. SEND OTP EMAIL
+ // 6. SEND OTP EMAIL USING RESEND API
  // ==========================================
 
  private void sendOtpEmail(AppUser user, String otp) {
 
   try {
 
-   if (fromEmail == null || fromEmail.isBlank()) {
+   // Check API key
+   if (resendApiKey == null || resendApiKey.isBlank()) {
     throw new IllegalStateException(
-            "MAIL_USERNAME is missing in environment variables."
+            "RESEND_API_KEY is missing."
     );
    }
 
-   SimpleMailMessage message = new SimpleMailMessage();
+   // Check sender email
+   if (fromEmail == null || fromEmail.isBlank()) {
+    throw new IllegalStateException(
+            "RESEND_FROM_EMAIL is missing."
+    );
+   }
 
-   message.setFrom(fromEmail);
-
-   // Send to student's registered email
-   message.setTo(user.getEmail());
-
-   message.setSubject(
-           "A2Z Practical - Email Verification"
-   );
-
-   message.setText(
+   String emailText =
            "Hello " + user.getFullName() + ",\n\n" +
                    "Your email verification code is: " + otp + "\n\n" +
                    "This code expires in 5 minutes.\n\n" +
                    "Do not share this code with anyone.\n\n" +
                    "Regards,\n" +
-                   "A2Z Practical Team"
+                   "A2Z Practical Team";
+
+   // Resend API request body
+   Map<String, Object> requestBody = Map.of(
+           "from", fromEmail,
+           "to", List.of(user.getEmail()),
+           "subject", "A2Z Practical - Email Verification",
+           "text", emailText
    );
 
-   mailSender.send(message);
+   // Send HTTPS request to Resend
+   restClient.post()
+           .uri(RESEND_API_URL)
+           .header("Authorization", "Bearer " + resendApiKey)
+           .header("Content-Type", "application/json")
+           .body(requestBody)
+           .retrieve()
+           .toBodilessEntity();
 
-   logger.info("OTP email accepted by SMTP server.");
+   logger.info("OTP email accepted by Resend API.");
 
-  } catch (MailException ex) {
+  } catch (RestClientResponseException ex) {
 
    logger.error(
-           "SMTP ERROR: OTP email could not be sent.",
-           ex
+           "Resend API rejected OTP email. HTTP status: {}",
+           ex.getStatusCode()
    );
 
    throw new ResponseStatusException(
            HttpStatus.SERVICE_UNAVAILABLE,
-           "Registration saved, but OTP email could not be sent. Please try again later.",
-           ex
+           "Registration saved, but OTP email could not be sent. Please try again later."
+   );
+
+  } catch (RestClientException ex) {
+
+   logger.error(
+           "Resend API connection failed: {}",
+           ex.getMessage()
+   );
+
+   throw new ResponseStatusException(
+           HttpStatus.SERVICE_UNAVAILABLE,
+           "Registration saved, but OTP email could not be sent. Please try again later."
    );
 
   } catch (IllegalStateException ex) {
 
-   logger.error("EMAIL CONFIGURATION ERROR: {}", ex.getMessage());
+   logger.error(
+           "Email configuration error: {}",
+           ex.getMessage()
+   );
 
    throw new ResponseStatusException(
            HttpStatus.SERVICE_UNAVAILABLE,
-           "Email service is not configured correctly.",
-           ex
+           "Email service is not configured correctly."
    );
   }
  }
