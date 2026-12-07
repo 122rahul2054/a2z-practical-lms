@@ -17,7 +17,14 @@ import {
   Send,
   ShieldCheck,
   User,
-  X
+  X,
+  Headphones,
+  LifeBuoy,
+  Mail,
+  Phone,
+  MessageSquare,
+  ArrowLeft,
+  Sparkles
 } from "lucide-react";
 import { SITE_CONFIG } from "./config";
 
@@ -1166,7 +1173,7 @@ function AdminDashboard() {
             </thead>
 
             <tbody>
-              {students.map((s, i) => (
+              {students.map(s => (
                 <tr
                   key={`${s.studentId}-${s.courseId}`}
                   className="border-t"
@@ -1776,20 +1783,22 @@ function getChatbotReply(question) {
   }
 
   if (/contact|support|human|person|admin|call|phone/.test(q)) {
-    return "CONTACT SUPPORT\n\nIf you need personal assistance, use the Send to Support form below.\n\nEnter your name, phone number, email address and describe your issue. Our support team can use these details to contact you.";
+    return "CONTACT SUPPORT\n\nFor personal assistance, open the Contact Support tab.\n\nEnter your name, phone number, email address and describe your issue. Our support team can use these details to contact you.";
   }
 
   if (/certificate|completion|practical file|record book/.test(q)) {
     return "PRACTICAL STUDY HELP\n\nPlease check the learning materials shared for your purchased board course.\n\nIf you need a specific practical, certificate or record-book detail that is not available in your course, send the exact requirement to our support team.";
   }
 
-  return "Thank you for contacting A2Z Practical.\n\nI could not identify the exact issue from your message.\n\nPlease describe:\n1. Which board course you purchased.\n2. What you were trying to do.\n3. What error or problem you are facing.\n\nYou can also send your issue to our support team using the form below.";
+  return "Thank you for contacting A2Z Practical.\n\nI could not identify the exact issue from your message.\n\nPlease describe:\n1. Which board course you purchased.\n2. What you were trying to do.\n3. What error or problem you are facing.\n\nYou can also send your issue using the Contact Support tab.";
 }
 
-// SUPPORT CHATBOT
+// SUPPORT CHATBOT - REDESIGNED
 
 function SupportChatbot({ user }) {
   const [open, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("chat");
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -1806,7 +1815,7 @@ function SupportChatbot({ user }) {
   const [messages, setMessages] = useState([
     {
       from: "bot",
-      text: "Hello! Welcome to A2Z Practical Support. 😊\n\nI can help with registration, OTP, login, payments, course access, WhatsApp groups and learning links.\n\nHow can I help you today?"
+      text: "Hello! Welcome to A2Z Practical Support. 😊\n\nI can help you with registration, OTP, login, payments, course access, WhatsApp groups and learning links.\n\nHow can I help you today?"
     }
   ]);
 
@@ -1866,8 +1875,6 @@ function SupportChatbot({ user }) {
     ]);
 
     setQuestion("");
-    setError("");
-    setSuccess("");
   };
 
   const chooseTopic = text => {
@@ -1878,13 +1885,13 @@ function SupportChatbot({ user }) {
       { from: "user", text },
       { from: "bot", text: answer }
     ]);
-
-    setError("");
-    setSuccess("");
   };
 
   const submitSupport = async e => {
     e.preventDefault();
+
+    setError("");
+    setSuccess("");
 
     if (!supportIssue.trim()) {
       setError("Please describe your issue.");
@@ -1901,8 +1908,6 @@ function SupportChatbot({ user }) {
     }
 
     setBusy(true);
-    setError("");
-    setSuccess("");
 
     try {
       const payload = {
@@ -1917,209 +1922,442 @@ function SupportChatbot({ user }) {
         body: JSON.stringify(payload)
       });
 
-      setMessages(current => [
-        ...current,
-        { from: "user", text: supportIssue },
-        {
-          from: "bot",
-          text:
-            (result?.message || "Your support request has been submitted.") +
-            "\n\nContact details shared:\n" +
-            "Name: " + payload.name + "\n" +
-            "Phone: " + payload.mobile + "\n" +
-            "Email: " + payload.email +
-            "\n\nPlease keep your phone available for a response from the academy."
-        }
-      ]);
+      setSuccess(
+        result?.message || "Your support request has been submitted successfully."
+      );
 
-      setSuccess("Your support request was submitted successfully.");
       setSupportIssue("");
+
     } catch (err) {
-      setError(err.message || "Unable to send your request. Please try again.");
+      setError(
+        err.message || "Unable to send your request. Please try again."
+      );
     } finally {
       setBusy(false);
     }
   };
 
+  const closeChat = () => {
+    setOpen(false);
+  };
+
   return (
     <>
       {open && (
-        <section className="fixed bottom-24 right-4 z-[60] flex max-h-[82vh] w-[min(94vw,410px)] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-          <header className="flex items-center justify-between bg-teal-800 px-4 py-4 text-white">
-            <div className="flex items-center gap-3">
-              <span className="rounded-xl bg-white/15 p-2">
-                <Bot size={21} />
-              </span>
+        <section className="fixed bottom-24 right-3 z-[60] flex h-[min(680px,calc(100dvh-115px))] w-[min(430px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl sm:right-5">
 
-              <div>
-                <b className="block text-sm">A2Z Practical Help</b>
-                <span className="text-xs text-teal-100">
-                  Instant answers and support
-                </span>
+          {/* CHATBOT HEADER */}
+
+          <header className="shrink-0 bg-gradient-to-r from-teal-800 to-teal-600 px-4 py-4 text-white">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="rounded-2xl bg-white/15 p-2.5">
+                  <Bot size={24} />
+                </div>
+
+                <div>
+                  <h3 className="font-extrabold">
+                    A2Z Practical Help
+                  </h3>
+
+                  <div className="mt-1 flex items-center gap-1.5 text-xs text-teal-100">
+                    <span className="h-2 w-2 rounded-full bg-green-300" />
+                    Online assistance
+                  </div>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={closeChat}
+                className="rounded-xl p-2 hover:bg-white/15"
+                aria-label="Close support"
+              >
+                <X size={21} />
+              </button>
             </div>
+
+            <p className="mt-3 text-xs leading-5 text-teal-50">
+              Get instant answers or contact our support team.
+            </p>
+          </header>
+
+          {/* CHAT AND SUPPORT TABS */}
+
+          <div className="grid shrink-0 grid-cols-2 border-b border-slate-200 bg-white p-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("chat");
+                setError("");
+                setSuccess("");
+              }}
+              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition ${
+                activeTab === "chat"
+                  ? "bg-teal-700 text-white shadow-sm"
+                  : "text-slate-500 hover:bg-slate-100"
+              }`}
+            >
+              <MessageCircle size={17} />
+              Chat Assistant
+            </button>
 
             <button
               type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-lg p-2 hover:bg-white/10"
-              aria-label="Close support chat"
+              onClick={() => {
+                setActiveTab("support");
+                setError("");
+                setSuccess("");
+              }}
+              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition ${
+                activeTab === "support"
+                  ? "bg-teal-700 text-white shadow-sm"
+                  : "text-slate-500 hover:bg-slate-100"
+              }`}
             >
-              <X size={19} />
+              <Headphones size={17} />
+              Contact Support
             </button>
-          </header>
+          </div>
 
-          <div className="min-h-32 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4">
-            {messages.map((message, index) => (
-              <div
-                key={index}
-                className={`max-w-[90%] whitespace-pre-line rounded-2xl px-3 py-2.5 text-sm leading-6 ${
-                  message.from === "bot"
-                    ? "bg-white text-slate-700 shadow-sm"
-                    : "ml-auto bg-teal-700 text-white"
-                }`}
-              >
-                {message.text}
+          {/* CHAT ASSISTANT TAB */}
+
+          {activeTab === "chat" && (
+            <>
+              <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4">
+
+                <div className="mb-3 flex items-center gap-2">
+                  <Sparkles size={16} className="text-teal-700" />
+                  <span className="text-xs font-bold text-slate-500">
+                    INSTANT HELP ASSISTANT
+                  </span>
+                </div>
+
+                {messages.map((message, index) => (
+                  <div
+                    key={index}
+                    className={`flex ${
+                      message.from === "user"
+                        ? "justify-end"
+                        : "justify-start"
+                    }`}
+                  >
+                    {message.from === "bot" && (
+                      <div className="mr-2 mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-teal-800">
+                        <Bot size={17} />
+                      </div>
+                    )}
+
+                    <div
+                      className={`max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm leading-6 ${
+                        message.from === "bot"
+                          ? "rounded-tl-sm bg-white text-slate-700 shadow-sm"
+                          : "rounded-tr-sm bg-teal-700 text-white"
+                      }`}
+                    >
+                      {message.text}
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          <div className="border-t border-slate-100 p-3">
-            <p className="mb-2 text-xs font-bold text-slate-500">
-              Quick help topics
-            </p>
+              {/* QUICK TOPICS */}
 
-            <div className="mb-3 flex flex-wrap gap-1.5">
-              {topics.map(topic => (
-                <button
-                  key={topic.label}
-                  type="button"
-                  onClick={() => chooseTopic(topic.question)}
-                  className="rounded-full border border-teal-100 bg-teal-50 px-2.5 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100"
+              <div className="shrink-0 border-t border-slate-200 bg-white p-3">
+                <p className="mb-2 text-xs font-bold text-slate-500">
+                  QUICK HELP TOPICS
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+                  {topics.map(topic => (
+                    <button
+                      key={topic.label}
+                      type="button"
+                      onClick={() => chooseTopic(topic.question)}
+                      className="rounded-full border border-teal-100 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100"
+                    >
+                      {topic.label}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={askQuestion}
+                  className="mt-3 flex items-end gap-2"
                 >
-                  {topic.label}
+                  <textarea
+                    maxLength="1500"
+                    rows="2"
+                    className="field min-h-12 flex-1 resize-none text-sm"
+                    placeholder="Type your question..."
+                    value={question}
+                    onChange={e => setQuestion(e.target.value)}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={!question.trim()}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Send question"
+                  >
+                    <Send size={18} />
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("support");
+                    setError("");
+                    setSuccess("");
+                  }}
+                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100"
+                >
+                  <Headphones size={15} />
+                  Didn't find your answer? Contact our support team
+                  <ChevronRight size={14} />
                 </button>
-              ))}
+              </div>
+            </>
+          )}
+
+          {/* CONTACT SUPPORT TAB */}
+
+          {activeTab === "support" && (
+            <div className="flex-1 overflow-y-auto bg-slate-50 p-4">
+
+              <div className="mb-4 rounded-2xl bg-gradient-to-br from-teal-800 to-teal-600 p-4 text-white">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-white/15 p-3">
+                    <LifeBuoy size={25} />
+                  </div>
+
+                  <div>
+                    <h3 className="font-extrabold">
+                      How can we help you?
+                    </h3>
+
+                    <p className="mt-1 text-xs text-teal-100">
+                      Send your issue directly to A2Z Practical.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mb-4 grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <Mail size={18} className="text-teal-700" />
+                  <p className="mt-2 text-xs font-bold text-slate-700">
+                    Email Support
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Submit your email details
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <Phone size={18} className="text-teal-700" />
+                  <p className="mt-2 text-xs font-bold text-slate-700">
+                    Phone Support
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Share your mobile number
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={submitSupport} className="space-y-3">
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Full name
+                  </label>
+
+                  <div className="relative">
+                    <User
+                      size={17}
+                      className="absolute left-3 top-3.5 text-slate-400"
+                    />
+
+                    <input
+                      required
+                      maxLength="100"
+                      className="field pl-10"
+                      placeholder="Enter your full name"
+                      value={form.name}
+                      onChange={e =>
+                        setForm(current => ({
+                          ...current,
+                          name: e.target.value
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Email address
+                  </label>
+
+                  <div className="relative">
+                    <Mail
+                      size={17}
+                      className="absolute left-3 top-3.5 text-slate-400"
+                    />
+
+                    <input
+                      required
+                      type="email"
+                      maxLength="150"
+                      className="field pl-10"
+                      placeholder="Enter your email address"
+                      value={form.email}
+                      onChange={e =>
+                        setForm(current => ({
+                          ...current,
+                          email: e.target.value
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Mobile number
+                  </label>
+
+                  <div className="relative">
+                    <Phone
+                      size={17}
+                      className="absolute left-3 top-3.5 text-slate-400"
+                    />
+
+                    <input
+                      required
+                      type="tel"
+                      minLength="7"
+                      maxLength="20"
+                      className="field pl-10"
+                      placeholder="Enter your mobile number"
+                      value={form.mobile}
+                      onChange={e =>
+                        setForm(current => ({
+                          ...current,
+                          mobile: e.target.value
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                    Describe your issue
+                  </label>
+
+                  <div className="relative">
+                    <MessageSquare
+                      size={17}
+                      className="absolute left-3 top-3.5 text-slate-400"
+                    />
+
+                    <textarea
+                      required
+                      maxLength="1500"
+                      rows="5"
+                      className="field min-h-32 resize-y pl-10"
+                      placeholder="Please explain your problem in detail. For example: I have completed the payment but my course is still locked..."
+                      value={supportIssue}
+                      onChange={e => setSupportIssue(e.target.value)}
+                    />
+                  </div>
+
+                  <p className="mt-1 text-right text-[10px] text-slate-400">
+                    {supportIssue.length}/1500 characters
+                  </p>
+                </div>
+
+                {error && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                    {error}
+                  </div>
+                )}
+
+                {success && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                    <div className="flex items-center gap-2 font-bold">
+                      <CheckCircle2 size={17} />
+                      Request submitted
+                    </div>
+
+                    <p className="mt-1 text-xs leading-5">
+                      {success}
+                    </p>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy || !supportIssue.trim()}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? (
+                    <>
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                      Sending your request...
+                    </>
+                  ) : (
+                    <>
+                      <Send size={17} />
+                      Submit Support Request
+                    </>
+                  )}
+                </button>
+              </form>
+
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-xs font-bold text-amber-900">
+                  Important security notice
+                </p>
+
+                <p className="mt-1 text-[11px] leading-5 text-amber-800">
+                  Never share your password, email OTP, UPI PIN or banking details with anyone.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("chat");
+                  setError("");
+                  setSuccess("");
+                }}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-100"
+              >
+                <ArrowLeft size={16} />
+                Back to Chat Assistant
+              </button>
             </div>
-
-            <form onSubmit={askQuestion} className="space-y-2">
-              <textarea
-                maxLength="1500"
-                rows="2"
-                className="field min-h-16 text-sm"
-                placeholder="Type your question for an instant answer..."
-                value={question}
-                onChange={e => setQuestion(e.target.value)}
-              />
-
-              <button
-                type="submit"
-                disabled={!question.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-700 px-4 py-2.5 text-sm font-bold text-teal-800 disabled:opacity-40"
-              >
-                <MessageCircle size={15} />
-                Get instant answer
-              </button>
-            </form>
-
-            <div className="my-3 border-t border-slate-100" />
-
-            <p className="mb-2 text-xs font-bold text-slate-600">
-              Still need help? Send your issue to our team.
-            </p>
-
-            <form onSubmit={submitSupport} className="space-y-2">
-              <textarea
-                required
-                maxLength="1500"
-                rows="2"
-                className="field min-h-16 text-sm"
-                placeholder="Describe your problem..."
-                value={supportIssue}
-                onChange={e => setSupportIssue(e.target.value)}
-              />
-
-              <input
-                required
-                maxLength="100"
-                className="field text-sm"
-                placeholder="Your name"
-                value={form.name}
-                onChange={e =>
-                  setForm(current => ({
-                    ...current,
-                    name: e.target.value
-                  }))
-                }
-              />
-
-              <input
-                required
-                type="tel"
-                minLength="7"
-                maxLength="20"
-                className="field text-sm"
-                placeholder="Phone number"
-                value={form.mobile}
-                onChange={e =>
-                  setForm(current => ({
-                    ...current,
-                    mobile: e.target.value
-                  }))
-                }
-              />
-
-              <input
-                required
-                type="email"
-                maxLength="150"
-                className="field text-sm"
-                placeholder="Email address"
-                value={form.email}
-                onChange={e =>
-                  setForm(current => ({
-                    ...current,
-                    email: e.target.value
-                  }))
-                }
-              />
-
-              {error && (
-                <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">
-                  {error}
-                </p>
-              )}
-
-              {success && (
-                <p className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700">
-                  {success}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={busy || !supportIssue.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
-              >
-                <Send size={15} />
-                {busy ? "Sending..." : "Send to support"}
-              </button>
-            </form>
-
-            <p className="mt-2 text-[10px] leading-4 text-slate-400">
-              Never share your password, OTP or UPI PIN.
-            </p>
-          </div>
+          )}
         </section>
       )}
+
+      {/* FLOATING HELP BUTTON */}
 
       <button
         type="button"
         onClick={() => setOpen(value => !value)}
-        className="fixed bottom-5 right-5 z-[60] flex items-center gap-2 rounded-full bg-teal-800 px-5 py-3.5 text-sm font-extrabold text-white shadow-xl hover:bg-teal-900"
+        className="fixed bottom-5 right-5 z-[60] flex items-center gap-2 rounded-full bg-teal-800 px-5 py-3.5 text-sm font-extrabold text-white shadow-xl transition hover:-translate-y-1 hover:bg-teal-900"
       >
-        <MessageCircle size={19} />
-        {open ? "Close help" : "Need help?"}
+        {open ? (
+          <X size={19} />
+        ) : (
+          <Headphones size={19} />
+        )}
+
+        {open ? "Close help" : "Need Help?"}
       </button>
     </>
   );
