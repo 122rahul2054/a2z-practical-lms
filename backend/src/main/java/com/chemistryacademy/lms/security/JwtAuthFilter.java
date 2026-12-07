@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -31,6 +32,27 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         this.users = users;
     }
 
+    // Skip JWT processing for public authentication APIs
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+
+        String path = request.getServletPath();
+
+        return path.startsWith("/api/auth/")
+                || (
+                "GET".equalsIgnoreCase(request.getMethod())
+                        && (
+                        path.equals("/api/courses")
+                                || path.matches("/api/courses/[^/]+/practicals")
+                )
+        )
+                || (
+                "POST".equalsIgnoreCase(request.getMethod())
+                        && path.equals("/api/support/query")
+        )
+                || "OPTIONS".equalsIgnoreCase(request.getMethod());
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -40,18 +62,19 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String header = request.getHeader("Authorization");
 
-        if (header != null && header.startsWith("Bearer ")) {
+        if (header != null && header.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-            String token = header.substring(7);
+            String token = header.substring(7).trim();
 
             try {
-                if (jwtService.isValid(token)) {
+                if (!token.isEmpty() && jwtService.isValid(token)) {
 
                     String email = jwtService.extractEmail(token);
 
                     users.findByEmail(email).ifPresent(user -> {
 
-                        var auth =
+                        var authentication =
                                 new UsernamePasswordAuthenticationToken(
                                         user.getEmail(),
                                         null,
@@ -62,8 +85,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                         )
                                 );
 
+                        authentication.setDetails(
+                                new WebAuthenticationDetailsSource()
+                                        .buildDetails(request)
+                        );
+
                         SecurityContextHolder.getContext()
-                                .setAuthentication(auth);
+                                .setAuthentication(authentication);
                     });
                 }
 

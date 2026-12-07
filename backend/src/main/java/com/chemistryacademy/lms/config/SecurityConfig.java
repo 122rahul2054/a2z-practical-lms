@@ -25,14 +25,14 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    PasswordEncoder passwordEncoder() {
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    SecurityFilterChain filterChain(
+    public SecurityFilterChain filterChain(
             HttpSecurity http,
-            JwtAuthFilter jwt
+            JwtAuthFilter jwtAuthFilter
     ) throws Exception {
 
         return http
@@ -63,21 +63,21 @@ public class SecurityConfig {
                                 "/api/support/query"
                         ).permitAll()
 
-                        // Allow browser preflight requests
+                        // Browser preflight requests
                         .requestMatchers(
                                 HttpMethod.OPTIONS,
                                 "/**"
                         ).permitAll()
 
-                        // All remaining APIs require authentication
+                        // Other APIs require JWT authentication
                         .requestMatchers("/api/**").authenticated()
 
-                        // Allow React frontend and static files
+                        // React frontend and static resources
                         .anyRequest().permitAll()
                 )
 
                 .addFilterBefore(
-                        jwt,
+                        jwtAuthFilter,
                         UsernamePasswordAuthenticationFilter.class
                 )
 
@@ -85,16 +85,16 @@ public class SecurityConfig {
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.frontend-url:http://localhost:5173}")
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${FRONTEND_URL:http://localhost:5173}")
             String frontendUrl
     ) {
 
-        CorsConfiguration c = new CorsConfiguration();
+        CorsConfiguration config = new CorsConfiguration();
 
-        c.setAllowedOrigins(List.of(frontendUrl));
+        config.setAllowedOrigins(List.of(frontendUrl));
 
-        c.setAllowedMethods(List.of(
+        config.setAllowedMethods(List.of(
                 "GET",
                 "POST",
                 "PUT",
@@ -103,17 +103,17 @@ public class SecurityConfig {
                 "OPTIONS"
         ));
 
-        c.setAllowedHeaders(List.of(
+        config.setAllowedHeaders(List.of(
                 "Authorization",
                 "Content-Type"
         ));
 
-        c.setAllowCredentials(true);
+        config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("/**", c);
+        source.registerCorsConfiguration("/**", config);
 
         return source;
     }
