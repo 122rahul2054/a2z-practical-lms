@@ -33,8 +33,8 @@ mvn spring-boot:run
 Backend: http://localhost:8080
 
 On first run it creates four board courses and 149 placeholder practical records for each board. The default admin account is:
-- Email: `admin@chemistryacademy.local`
-- Password: `ChangeMe123!`
+- Email: `adminemail`
+- Password: `adminpassword`
 
 Change the admin credentials and JWT secret using environment variables before use:
 - `ADMIN_EMAIL`
